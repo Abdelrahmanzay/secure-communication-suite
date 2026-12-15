@@ -5,6 +5,9 @@ import hmac
 # Read files in 64 KiB pieces so a large file never has to fit in memory.
 CHUNK_SIZE = 64 * 1024
 
+# SHA-256 output size in bytes ("HashLen" in RFC 5869).
+HASH_LEN = 32
+
 
 def sha256(data: bytes) -> bytes:
     """Return the 32-byte SHA-256 digest."""
@@ -48,4 +51,24 @@ def verify_hmac(key: bytes, data: bytes, tag: bytes) -> bool:
 
 def hkdf(secret: bytes, salt: bytes, info: bytes, length: int) -> bytes:
     """HKDF-SHA256 (RFC 5869). Turns a shared secret into `length` bytes of key."""
-    raise NotImplementedError
+    # RFC 5869 allows at most 255 blocks, because the block counter is one byte.
+    if not 0 < length <= 255 * HASH_LEN:
+        raise ValueError(f"HKDF length must be between 1 and {255 * HASH_LEN} bytes")
+
+    # Step 1, extract: an empty salt means a string of HashLen zero bytes.
+    # The salt is the HMAC key; the secret is the message.
+    if not salt:
+        salt = bytes(HASH_LEN)
+    prk = hmac_sha256(salt, secret)
+
+    # Step 2, expand: T(i) = HMAC(PRK, T(i-1) || info || i), with T(0) empty.
+    # Each block depends on the one before, and `info` binds the keys to
+    # their purpose, so different labels give unrelated keys.
+    output = b""
+    block = b""
+    counter = 1
+    while len(output) < length:
+        block = hmac_sha256(prk, block + info + bytes([counter]))
+        output += block
+        counter += 1
+    return output[:length]
