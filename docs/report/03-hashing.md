@@ -8,7 +8,7 @@ A cryptographic hash function maps a message of any length to a short, fixed-siz
 
 A hash alone has no key, so anyone can compute it. HMAC, defined in RFC 2104, adds a secret key: HMAC(K, m) = H((K ⊕ opad) ‖ H((K ⊕ ipad) ‖ m)), where ipad and opad are the bytes 0x36 and 0x5C repeated to the block size [2]. RFC 2104 notes that "the cryptographic strength of HMAC depends on the properties of the underlying hash function" [2]. HKDF, defined in RFC 5869, builds a key derivation function from HMAC in two steps: Extract, which concentrates the entropy of the input into a pseudorandom key PRK = HMAC(salt, IKM), and Expand, which produces output blocks T(i) = HMAC(PRK, T(i−1) ‖ info ‖ i), up to 255 blocks [3].
 
-MD5 was the common choice before SHA-2. Wang and Yu showed in 2005 how to find MD5 collisions, two different messages with the same digest [5]. The attacks then improved quickly: RFC 6151 reports that MD5 collisions can be found "in about one minute on a standard notebook PC" and cites a claim of "10 seconds or less on a 2.6Ghz Pentium4" [4]. The RFC concludes that "MD5 is no longer acceptable where collision resistance is required such as digital signatures" [4]. In 2008 Stevens, Sotirov and others used a chosen-prefix MD5 collision to create "a rogue Certification Authority (CA) certificate trusted by all common web browsers" [6]: a certificate authority had signed an MD5 hash, and the same hash also matched a certificate the attackers controlled. SHA-256 has no known practical collision, and our design document chose it for that reason.
+MD5 was the common choice before SHA-2. In 2005 Wang and Yu published an efficient attack that finds MD5 collisions, two different messages with the same digest, in about 15 minutes to an hour on an IBM P690, and printed two real collision pairs [5]. The attacks then improved quickly: RFC 6151 reports that MD5 collisions can be found "in about one minute on a standard notebook PC" and cites a claim of "10 seconds or less on a 2.6Ghz Pentium4" [4]. The RFC concludes that "MD5 is no longer acceptable where collision resistance is required such as digital signatures" [4]. In 2008 Stevens, Sotirov and others used a chosen-prefix MD5 collision to create "a rogue Certification Authority (CA) certificate trusted by all common web browsers" [6]: a certificate authority had signed an MD5 hash, and the same hash also matched a certificate the attackers controlled. SHA-256 has no known practical collision, and our design document chose it for that reason.
 
 | Property | MD5 | SHA-256 |
 |---|---|---|
@@ -84,7 +84,7 @@ A hash proves integrity only when the expected value is trusted. That is why the
 
 [4] S. Turner and L. Chen, "Updated Security Considerations for the MD5 Message-Digest and the HMAC-MD5 Algorithms," RFC 6151, Mar. 2011. [Online]. Available: https://www.rfc-editor.org/rfc/rfc6151
 
-[5] X. Wang and H. Yu, "How to Break MD5 and Other Hash Functions," in *Advances in Cryptology – EUROCRYPT 2005*, Lecture Notes in Computer Science. Berlin, Germany: Springer, 2005, pp. 19–35. doi: 10.1007/11426639_2.
+[5] X. Wang and H. Yu, "How to Break MD5 and Other Hash Functions," in *Advances in Cryptology – EUROCRYPT 2005*, Lecture Notes in Computer Science, vol. 3494. Berlin, Germany: Springer, 2005, pp. 19–35. doi: 10.1007/11426639_2.
 
 [6] M. Stevens, A. Sotirov, J. Appelbaum, A. Lenstra, D. Molnar, D. A. Osvik, and B. de Weger, "Creating a rogue CA certificate," project page, 2008. [Online]. Available: https://marc-stevens.nl/research/hashclash/rogue-ca/
 
