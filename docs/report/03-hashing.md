@@ -16,7 +16,7 @@ MD5 was the common choice before SHA-2. Wang and Yu showed in 2005 how to find M
 | Block size | 512 bits | 512 bits [1] |
 | Collision resistance | Broken: collisions in seconds on a PC [4] | No practical collision known |
 | Status | Not acceptable for signatures; HMAC-MD5 not for new protocols [4] | Approved standard [1] |
-| Speed on our test computer | about 800–930 MB/s | about 1400–1900 MB/s (see Results) |
+| Speed on our test computer | 809–954 MB/s | 1485–1894 MB/s (six runs, see Results) |
 
 ## Objective
 
@@ -47,26 +47,26 @@ HKDF is written from RFC 5869 on top of our own `hmac_sha256`. An empty salt is 
 
 **Tests.** `tests/test_contract_hashing.py` (4 tests, team contract) and `tests/test_hashing.py` (29 tests) all pass, with none skipped. They check the FIPS 180-4 value for "abc" and the empty input, files of 64 KiB − 1, 64 KiB, 64 KiB + 1 and about 200 KiB against `hashlib`, a one-byte change in a two-chunk file, the RFC 4231 HMAC values, RFC 5869 test cases 1, 2 (82-byte output) and 3 (empty salt and info), and our HKDF against the `cryptography` library for lengths from 1 to 8160 bytes. They also check that wrong keys, truncated tags and lengths outside 1–8160 are rejected.
 
-**Measurements.** `python scripts/bench_hashing.py`, run on our test computer:
+**Measurements.** `python scripts/bench_hashing.py`, run six times on our idle test computer:
 
 - CPU: 11th Gen Intel Core i7-1195G7 @ 2.90 GHz
 - Python 3.14.0 on Windows 11, OpenSSL 3.0.18
 
-| Input | SHA-256 run 1 | SHA-256 run 2 | MD5 run 1 | MD5 run 2 |
-|---|---|---|---|---|
-| 1 MB | 1931 MB/s | 1882 MB/s | 906 MB/s | 930 MB/s |
-| 50 MB | 1495 MB/s | 1412 MB/s | 800 MB/s | 798 MB/s |
+| Input | SHA-256 | MD5 |
+|---|---|---|
+| 1 MB | 1891 MB/s | 951 MB/s |
+| 50 MB | 1731 MB/s | 902 MB/s |
 
-Each figure is the best of five timings. SHA-256 was about twice as fast as MD5, even though it does more work per block. The likely cause is the Intel SHA Extensions, CPU instructions that "are designed to accelerate SHA-1 and SHA-256 processing" [7]; MD5 has no such instructions. The CPU reports the `sha` feature flag (read with the `py-cpuinfo` package, which runs the CPUID instruction). To test whether this flag explains the speed, we told OpenSSL not to use them (`OPENSSL_ia32cap=":~0x20000000"`, which clears the SHA bit, CPUID leaf 7, EBX bit 29 [7]) and alternated normal and restricted runs:
+Each figure is the best of five timings within one run. The table shows the run with the highest total speed; the six runs differed by at most 17%. The spread most likely comes from the laptop CPU changing its clock speed with temperature and load, so repeated runs vary. SHA-256 was about twice as fast as MD5, even though it does more work per block. The likely cause is the Intel SHA Extensions, CPU instructions that "are designed to accelerate SHA-1 and SHA-256 processing" [7]; MD5 has no such instructions. The CPU reports the `sha` feature flag (read with the `py-cpuinfo` package, which runs the CPUID instruction). To test whether this flag explains the speed, we told OpenSSL not to use them (`OPENSSL_ia32cap=":~0x20000000"`, which clears the SHA bit, CPUID leaf 7, EBX bit 29 [7]) and alternated three normal and three restricted runs. For each setting the table shows the run with the highest total speed; runs with the same setting differed by at most 11%:
 
 | Input | SHA-256 normal | SHA-256 without SHA instructions | MD5 normal | MD5 without SHA instructions |
 |---|---|---|---|---|
-| 1 MB | 557, 810 MB/s | 169, 185 MB/s | 454, 520 MB/s | 413, 432 MB/s |
-| 50 MB | 703, 718 MB/s | 187, 195 MB/s | 445, 400 MB/s | 395, 438 MB/s |
+| 1 MB | 1891 MB/s | 558 MB/s | 951 MB/s | 992 MB/s |
+| 50 MB | 1731 MB/s | 490 MB/s | 902 MB/s | 896 MB/s |
 
-The laptop ran slower during this second session than during the first (heat or power saving), so only numbers within one table should be compared. Within it, disabling the SHA instructions cut SHA-256 speed by a factor of 3 to 4 and left MD5 unchanged. Without hardware support, SHA-256 is slower than MD5.
+Disabling the SHA instructions cut SHA-256 speed by a factor of about 3.5 and left MD5 unchanged. Without hardware support, SHA-256 is slower than MD5.
 
-**Avalanche effect.** For 1000 trials the script took a random 64-byte input, flipped one random bit, and counted how many of the 256 output bits of SHA-256 changed. Two runs gave a mean of 50.16% (lowest 39.84%, highest 59.38%) and 49.85% (lowest 41.02%, highest 60.94%). The ideal is 50%. For 256 independent bits the standard deviation is 8 bits, or 3.1%, so single trials between about 40% and 60% are expected.
+**Avalanche effect.** For 1000 trials the script took a random 64-byte input, flipped one random bit, and counted how many of the 256 output bits of SHA-256 changed. Three runs gave means of 49.99%, 50.02% and 49.93%, and single trials ranged from 38.67% to 61.72%. The ideal is 50%. For 256 independent bits the standard deviation is 8 bits, or 3.1%, so most single trials fall between about 40% and 60%, and a few of 1000 fall slightly outside.
 
 ## Conclusion
 
