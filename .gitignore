@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.idea/
+.vscode/
+# local data: never commit keys or user databases
+/data/
+/server_data/
+/client_data/
+*.keystore
+*.pem
