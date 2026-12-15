@@ -8,6 +8,12 @@ from Crypto.Cipher import PKCS1_OAEP
 from Crypto.Hash import SHA256
 from Crypto.PublicKey import RSA
 from Crypto.Signature import pss
+from cryptography.hazmat.primitives.asymmetric.x25519 import (
+    X25519PrivateKey,
+    X25519PublicKey,
+)
+
+from scs.crypto import block_cipher
 from scs.errors import DecryptionError
 
 DEFAULT_BITS = 3072
@@ -60,12 +66,24 @@ def seal(public_pem: bytes, plaintext: bytes) -> bytes:
     encrypt the AES key with RSA-OAEP.
     Layout: wrapped key length (2 bytes, big endian) | wrapped key | AES blob
     """
-    raise NotImplementedError
+    key = block_cipher.generate_key()
+    wrapped = encrypt(public_pem, key)
+    blob = block_cipher.encrypt(key, plaintext)
+    return len(wrapped).to_bytes(2, "big") + wrapped + blob
 
 
 def open_sealed(private_pem: bytes, sealed: bytes) -> bytes:
     """Reverse seal(). Raises DecryptionError on any failure."""
-    raise NotImplementedError
+    try:
+        end = 2 + int.from_bytes(sealed[:2], "big")
+        if end == 2 or end >= len(sealed):
+            raise ValueError
+        key = decrypt(private_pem, sealed[2:end])
+        if len(key) != block_cipher.KEY_SIZE:
+            raise ValueError
+        return block_cipher.decrypt(key, sealed[end:])
+    except Exception:
+        raise DecryptionError("Decryption failed") from None
 
 
 def fingerprint(public_pem: bytes) -> str:
@@ -79,9 +97,15 @@ def fingerprint(public_pem: bytes) -> str:
 
 def ecdh_keypair() -> tuple[bytes, bytes]:
     """Return a new X25519 (private, public) pair as raw 32-byte strings."""
-    raise NotImplementedError
+    key = X25519PrivateKey.generate()
+    return key.private_bytes_raw(), key.public_key().public_bytes_raw()
 
 
 def ecdh_shared(private: bytes, peer_public: bytes) -> bytes:
     """Return the 32-byte X25519 shared secret. Raise ValueError for an invalid peer key."""
-    raise NotImplementedError
+    if not isinstance(peer_public, bytes) or len(peer_public) != 32:
+        raise ValueError("Invalid X25519 peer key")
+    key = X25519PrivateKey.from_private_bytes(private)
+    peer = X25519PublicKey.from_public_bytes(peer_public)
+    # exchange rejects low-order points that produce an all-zero secret.
+    return key.exchange(peer)
