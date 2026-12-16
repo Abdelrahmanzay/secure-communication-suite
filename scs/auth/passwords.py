@@ -12,12 +12,18 @@ MIN_PASSWORD_LENGTH = 8
 MAX_FAILURES = 5
 LOCK_SECONDS = 60
 SALT_SIZE = 16
+# The scrypt cost OWASP recommends together with r=8 and p=1. An account saved
+# with another value can no longer log in.
+SCRYPT_N = 2**17
 
 
 def _hash(password: str, salt: bytes) -> bytes:
-    # These settings need 16 MB of memory per guess, which is what makes
-    # guessing on a GPU expensive.
-    return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
+    # These settings need 128 MB of memory per guess, which is what makes
+    # guessing on a GPU expensive. Python allows only 32 MB unless maxmem is
+    # raised; 2**28 is 256 MB, because scrypt needs slightly more than 128 MB.
+    return hashlib.scrypt(
+        password.encode(), salt=salt, n=SCRYPT_N, r=8, p=1, maxmem=2**28, dklen=32
+    )
 
 
 def _check_length(password: str) -> None:
