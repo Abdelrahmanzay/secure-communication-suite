@@ -213,3 +213,33 @@ def test_window_opens_on_the_login_screen(controller):
     root.update()
     assert app.login.winfo_ismapped() and not app.main.winfo_ismapped()
     root.destroy()
+
+
+def test_keys_tab_manages_a_real_store(tmp_path):
+    controller = SuiteController(FakeClient)
+    path = str(tmp_path / "my.keystore")
+
+    def run(*args):
+        assert controller.manage_keys(*args) is None
+        ((event, value),) = finish(controller)
+        return event, value
+
+    try:
+        assert controller.create_store(path, "passphrase 1") is None
+        assert finish(controller) == [("keys", ("Key store created", []))]
+        run("new", path, "passphrase 1", "files")
+        event, (text, keys) = run("rotate", path, "passphrase 1", "files")
+        assert text == "files is now at version 2"
+        assert [(key["name"], key["version"]) for key in keys] == [("files", 2)]
+        assert run("delete", path, "passphrase 1", "files")[1] == ("Deleted the key files", [])
+        event, text = run("list", path, "wrong")
+        assert event == "error" and "passphrase" in text
+    finally:
+        controller.stop()
+
+
+def test_keys_tab_asks_for_missing_input(controller):
+    assert controller.create_store("", "x")
+    for args in (("list", "", ""), ("new", "s", "p"), ("share", "s", "p", "files"), ("import", "s", "p", "files")):
+        assert isinstance(controller.manage_keys(*args), str)
+    assert controller.jobs.empty()

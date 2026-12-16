@@ -91,9 +91,11 @@ class SuiteController:
     """Everything the window does. Methods that start a job return an error
     text if the input is wrong, or None. poll() returns what has finished."""
 
-    def __init__(self, client_factory=SuiteClient, open_keystore=KeyStore.open):
+    def __init__(self, client_factory=SuiteClient, open_keystore=KeyStore.open,
+                 create_keystore=KeyStore.create):
         self.client_factory = client_factory
         self.open_keystore = open_keystore
+        self.create_keystore = create_keystore
         self.jobs = queue.Queue()
         self.results = queue.Queue()
         self.worker = Worker(self.jobs, self.results)
@@ -222,6 +224,50 @@ class SuiteController:
             return f"Encrypted to {destination}"
         block_cipher.decrypt_file(key, source, destination)
         return f"Decrypted to {destination}. The file was not changed."
+
+    # ---------------------------------------------------------------- keys tab
+
+    def create_store(self, store, passphrase):
+        if not (store and passphrase):
+            return "Choose a file name and a passphrase for the key store."
+        self._start("keys", self._keys_job, "create", store, passphrase, "", "")
+        return None
+
+    def manage_keys(self, action, store, passphrase, name="", extra=""):
+        """action: 'list', 'new', 'rotate', 'delete', 'share' (extra is the
+        recipient) or 'import' (extra is the path of the received file)."""
+        if not (store and passphrase):
+            return "Choose a key store and enter its passphrase."
+        if action != "list" and not name:
+            return "Enter a key name or choose a key in the list."
+        if action == "share" and not extra:
+            return "Choose the person to share the key with."
+        if action == "import" and not extra:
+            return "Choose the key file that you received."
+        self._start("keys", self._keys_job, action, store, passphrase, name, extra)
+        return None
+
+    def _keys_job(self, action, store_path, passphrase, name, extra):
+        """Do one action, then return a message and the keys now in the store."""
+        if action == "create":
+            store, text = self.create_keystore(store_path, passphrase), "Key store created"
+        else:
+            store, text = self.open_keystore(store_path, passphrase), "Key store opened"
+        if action == "new":
+            store.generate_aes(name)
+            text = f"Created the key {name}"
+        elif action == "rotate":
+            text = f"{name} is now at version {store.rotate(name)}"
+        elif action == "delete":
+            store.delete(name)
+            text = f"Deleted the key {name}"
+        elif action == "share":
+            self.client.share_key(extra, store, name)
+            text = f"Sent the key {name} to {extra}"
+        elif action == "import":
+            self.client.receive_key(extra, store, name)
+            text = f"Saved the received key as {name}"
+        return text, [store.info(key) for key in store.names()]
 
     def check_file(self, path, expected):
         """Always compute the SHA-256; also compare it if an expected value is given."""

@@ -31,7 +31,7 @@ PAD = 12
 
 RESULTS_MS = 100  # how often finished jobs are read
 CHECK_MS = 2000  # how often new messages and users are fetched
-MAIN_SIZE = (960, 620)
+MAIN_SIZE = (1000, 660)
 
 
 def apply_theme(root):
@@ -193,6 +193,7 @@ class ChatTab(ttk.Frame):
         ttk.Label(self, text="Users", style="Bold.TLabel").grid(row=0, column=0, sticky="w")
         self.user_list = tk.Listbox(self, width=22, exportselection=False, relief="flat",
                                     background=BACKGROUND, selectbackground=ACCENT,
+                                    foreground=TEXT, selectforeground=PANEL,
                                     highlightthickness=0, font=app.fonts["normal"])
         self.user_list.grid(row=1, column=0, rowspan=3, sticky="ns", padx=(0, PAD))
         self.user_list.bind("<<ListboxSelect>>", self.user_clicked)
@@ -200,7 +201,9 @@ class ChatTab(ttk.Frame):
         self.contact = ttk.Label(self, style="Bold.TLabel")
         self.contact.grid(row=0, column=1, sticky="w")
         # Read-only entry, so the fingerprint can be selected and copied.
-        ttk.Entry(self, textvariable=self.fingerprint, state="readonly", style="Plain.TEntry").grid(
+        # The small font keeps all 16 groups visible, because people compare the whole text.
+        ttk.Entry(self, textvariable=self.fingerprint, state="readonly", style="Plain.TEntry",
+                  font=app.fonts["small"]).grid(
             row=1, column=1, sticky="we", pady=(0, 6))
 
         self.conversation = tk.Text(self, wrap="word", state="disabled", relief="flat", padx=PAD,
@@ -322,13 +325,104 @@ class FilesTab(ttk.Frame):
         self.result.configure(style=styles[matches])
 
 
+class KeysTab(ttk.Frame):
+    """Create a key store, manage its AES keys, and share them with other users."""
+
+    COLUMNS = (("name", "Key", 300), ("kind", "Type", 90), ("version", "Version", 90),
+               ("created", "Created", 260))
+
+    def __init__(self, parent, app):
+        super().__init__(parent, padding=(PAD, 6))
+        self.app = app
+        self.store = tk.StringVar(value="my.keystore")
+        self.passphrase = tk.StringVar()
+        self.name = tk.StringVar()
+        self.person = tk.StringVar()
+        self.received = tk.StringVar()
+
+        top = ttk.LabelFrame(self, text="Key store", padding=(PAD, 6))
+        top.pack(fill="x")
+        top.columnconfigure((0, 1), weight=1, uniform="half")
+        put_field(labeled_entry(top, "Key store file", self.store, browse="open"), 0, 0)
+        put_field(labeled_entry(top, "Passphrase", self.passphrase, show="•"), 0, 1)
+        buttons = ttk.Frame(top)
+        buttons.grid(row=1, column=1, sticky="e")
+        ttk.Button(buttons, text="Create new", command=self.create).pack(side="right")
+        ttk.Button(buttons, text="Open", style="Accent.TButton",
+                   command=lambda: self.run("list", "Opening the key store...")).pack(
+            side="right", padx=(0, 6))
+
+        # packed before the list, so a small window shrinks the list and not the buttons
+        share = ttk.LabelFrame(self, text="Share with another user", padding=(PAD, 6))
+        share.pack(side="bottom", fill="x", pady=(6, 0))
+        share.columnconfigure((0, 1), weight=1, uniform="half")
+        to = ttk.Frame(share)
+        ttk.Label(to, text="Send the selected key to").pack(anchor="w")
+        row = ttk.Frame(to)
+        row.pack(fill="x", pady=(2, 0))
+        self.people = ttk.Combobox(row, textvariable=self.person, state="readonly")
+        self.people.pack(side="left", fill="x", expand=True)
+        ttk.Button(row, text="Send key", style="Accent.TButton", command=self.share).pack(
+            side="left", padx=(6, 0))
+        put_field(to, 0, 0)
+        put_field(labeled_entry(share, "Received key file (.sealedkey)", self.received, browse="open"), 0, 1)
+        ttk.Button(share, text="Save under the name above", command=self.receive).grid(
+            row=1, column=1, sticky="e")
+
+        actions = ttk.Frame(self)
+        actions.pack(side="bottom", fill="x", pady=(6, 0))
+        ttk.Label(actions, text="Key name").pack(side="left")
+        ttk.Entry(actions, textvariable=self.name, width=24).pack(side="left", padx=6)
+        for text, action, working in (("New key", "new", "Creating the key..."),
+                                      ("Rotate", "rotate", "Rotating the key..."),
+                                      ("Delete", "delete", "Deleting the key...")):
+            ttk.Button(actions, text=text,
+                       command=lambda a=action, w=working: self.run(a, w)).pack(side="left", padx=(0, 6))
+
+        self.table = ttk.Treeview(self, columns=[c[0] for c in self.COLUMNS], show="headings", height=4)
+        for column, title, width in self.COLUMNS:
+            self.table.heading(column, text=title, anchor="w")
+            self.table.column(column, width=width, anchor="w")
+        self.table.pack(fill="both", expand=True, pady=(6, 0))
+        self.table.bind("<<TreeviewSelect>>", self.row_clicked)
+
+    def run(self, action, working, extra=""):
+        problem = self.app.controller.manage_keys(action, self.store.get(), self.passphrase.get(),
+                                                  self.name.get().strip(), extra)
+        self.app.start(problem, working)
+
+    def create(self):
+        problem = self.app.controller.create_store(self.store.get(), self.passphrase.get())
+        self.app.start(problem, "Creating the key store...")
+
+    def share(self):
+        self.run("share", "Sending the key...", self.person.get())
+
+    def receive(self):
+        self.run("import", "Saving the key...", self.received.get())
+
+    def row_clicked(self, _event):
+        chosen = self.table.selection()
+        if chosen:
+            self.name.set(self.table.item(chosen[0], "values")[0])
+
+    def show_people(self, names):
+        self.people.configure(values=[name for name in names if name != BLOCKED])
+
+    def show_keys(self, keys):
+        self.table.delete(*self.table.get_children())
+        for key in keys:
+            created = key["created"][:16].replace("T", " ") + " UTC"
+            self.table.insert("", "end", values=(key["name"], key["kind"], key["version"], created))
+
+
 def put_field(widget, row, column):
     """Same spacing for every field in a two-column grid."""
     widget.grid(row=row, column=column, sticky="nwe", padx=(0, PAD) if column == 0 else 0, pady=(0, 8))
 
 
 class MainScreen(ttk.Frame):
-    """Header bar with name, user and Log out, then the Chat and Files tabs."""
+    """Header bar with name, user and Log out, then the Chat, Keys and Files tabs."""
 
     def __init__(self, parent, app):
         super().__init__(parent, style="Outer.TFrame")
@@ -341,8 +435,10 @@ class MainScreen(ttk.Frame):
         notebook = ttk.Notebook(self)
         notebook.pack(fill="both", expand=True, padx=PAD, pady=(PAD, 0))
         self.chat = ChatTab(notebook, app)
+        self.keys = KeysTab(notebook, app)
         self.files = FilesTab(notebook, app)
         notebook.add(self.chat, text="Chat")
+        notebook.add(self.keys, text="Keys")
         notebook.add(self.files, text="Files")
 
 
@@ -363,7 +459,7 @@ class SuiteApp:
         self.handlers = {
             "logged_in": self.on_logged_in, "logged_out": self.on_logged_out,
             "checked": self.on_checked, "sent": self.on_sent, "fingerprint": self.on_fingerprint,
-            "file_done": self.on_file_done, "hash": self.on_hash,
+            "file_done": self.on_file_done, "hash": self.on_hash, "keys": self.on_keys,
             "error": self.on_error,
         }
         self.show_screen(self.login, None)
@@ -448,6 +544,7 @@ class SuiteApp:
 
     def on_checked(self, contacts):
         self.main.chat.show_users(self.controller.users, self.selected)
+        self.main.keys.show_people(self.controller.users)
         if self.selected in contacts:
             lines = self.controller.conversations[self.selected]
             self.main.chat.show_conversation(self.selected, lines)
@@ -466,6 +563,11 @@ class SuiteApp:
             self.main.chat.fingerprint.set(f"Fingerprint: {fingerprint}")
 
     def on_file_done(self, text):
+        self.status.show(text, self.connection_state())
+
+    def on_keys(self, value):
+        text, keys = value
+        self.main.keys.show_keys(keys)
         self.status.show(text, self.connection_state())
 
     def on_hash(self, value):
