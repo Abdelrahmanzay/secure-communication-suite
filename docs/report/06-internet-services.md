@@ -71,7 +71,7 @@ The recipient's name is inside the signature, which is the fix that Davis recomm
 
 **Tests.** The complete suite has 173 automated tests and all of them pass. 46 of them cover this part: 11 for the channel, 17 for the whole system with a running server, 14 for a hostile network, and 4 for the command line. We ran three kinds of tests: unit tests of single functions against published test vectors, contract tests between modules, and integration tests that play the attacker.
 
-The hostile network tests put a proxy between a client and the live server. The proxy can change, repeat or drop any message. As a control we first let it pass everything on unchanged, and the login and a message work normally. The failures in the table are therefore caused by the attacks and not by the proxy.
+The hostile network tests put a proxy between a client and the live server. The proxy can change, repeat or drop any message. We first let it pass everything on unchanged. Alice could log in and send a message, so the proxy alone breaks nothing.
 
 | Attack | What the test does | Result |
 |---|---|---|
