@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scs.keys.keystore import SCRYPT_P, SCRYPT_R, KeyStore, derive_kek  # noqa: E402
+from scs.keys.keystore import SCRYPT_N, SCRYPT_P, SCRYPT_R, KeyStore, derive_kek  # noqa: E402
 
 REPEATS = 5
 PASSPHRASE = "benchmark passphrase"  # throwaway, only for this measurement
@@ -58,7 +58,7 @@ def bench_scrypt():
     salt = secrets.token_bytes(16)
     for exponent in (14, 15, 16, 17):
         n = 2**exponent
-        ms = median_time(lambda: derive_kek(PASSPHRASE, salt, n))
+        ms = median_time(lambda: derive_kek(PASSPHRASE, salt, n, SCRYPT_R, SCRYPT_P))
         memory_mib = 128 * SCRYPT_R * n // 2**20
         print(f"{'2^' + str(exponent):>8} {str(memory_mib) + ' MiB':>8} {ms:>7.1f} ms")
 
@@ -73,7 +73,7 @@ def bench_open():
             for i in range(count):
                 store.generate_aes(f"key{i}")
 
-        print(f"\nOpening a store (N=2^15), median of {REPEATS} runs")
+        print(f"\nOpening a store (N=2^{SCRYPT_N.bit_length() - 1}), median of {REPEATS} runs")
         print(f"{'keys':>6} {'file size':>10} {'open':>10} {'open + read all':>16}")
         for count, path in paths.items():
 

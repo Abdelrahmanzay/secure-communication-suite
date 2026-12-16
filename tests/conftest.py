@@ -1,9 +1,10 @@
 """Shared fixtures. A test that reaches an unfinished module is skipped, not failed."""
 import pytest
 
-from scs.auth import certificates
+from scs.auth import certificates, passwords
 from scs.auth.passwords import UserDatabase
 from scs.crypto import block_cipher, hashing, public_key
+from scs.keys import keystore
 from scs.keys.keystore import KeyStore
 from scs.net.client import SuiteClient
 from scs.net.server import ChatServer, init_server
@@ -11,6 +12,11 @@ from scs.net.server import ChatServer, init_server
 TEST_BITS = 2048  # faster than the default 3072
 
 PASSWORD = "correct horse 1"
+
+# The real scrypt cost would make the tests take minutes, so they use a lower
+# one. test_real_scrypt_cost checks the values that the program itself uses.
+REAL_SCRYPT_N = {"passwords": passwords.SCRYPT_N, "key store": keystore.SCRYPT_N}
+passwords.SCRYPT_N = keystore.SCRYPT_N = 2**14
 
 
 @pytest.hookimpl(wrapper=True)

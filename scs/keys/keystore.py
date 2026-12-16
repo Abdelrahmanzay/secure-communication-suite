@@ -9,7 +9,7 @@ File layout (all binary values are base64):
 
     {
       "format": 1,
-      "kdf": {"name": "scrypt", "salt": ..., "n": 32768, "r": 8, "p": 1},
+      "kdf": {"name": "scrypt", "salt": ..., "n": 131072, "r": 8, "p": 1},
       "check": AES-GCM blob of a fixed text, to detect a wrong passphrase,
       "keys": {
         "<name>": {
@@ -37,8 +37,8 @@ FORMAT_VERSION = 1
 KINDS = ("aes", "rsa")
 AES_KEY_SIZE = 32
 
-# scrypt cost: N=2**15, r=8 uses 32 MiB of memory per guess (RFC 7914, OWASP).
-SCRYPT_N = 2**15
+# scrypt cost: N=2**17, r=8, p=1 is the OWASP minimum, 128 MiB of memory per guess.
+SCRYPT_N = 2**17
 SCRYPT_R = 8
 SCRYPT_P = 1
 SALT_SIZE = 16
@@ -49,10 +49,10 @@ MAX_SCRYPT_N = 2**20
 CHECK_TEXT = b"scs key store check"
 
 
-def derive_kek(passphrase: str, salt: bytes, n: int = SCRYPT_N, r: int = SCRYPT_R, p: int = SCRYPT_P) -> bytes:
+def derive_kek(passphrase: str, salt: bytes, n: int, r: int, p: int) -> bytes:
     """Turn the passphrase into the 32-byte key encryption key with scrypt."""
-    # scrypt needs 128*r*(n+p+2) bytes. Python's default limit is 32 MiB, which
-    # is just too small for n=2**15, so we allow exactly what is needed plus 1 MiB.
+    # scrypt needs 128*r*(n+p+2) bytes. Python's default limit is 32 MiB, so we
+    # allow exactly what is needed plus 1 MiB.
     maxmem = 128 * r * (n + p + 2) + 2**20
     return hashlib.scrypt(passphrase.encode("utf-8"), salt=salt, n=n, r=r, p=p, maxmem=maxmem, dklen=32)
 
@@ -127,7 +127,7 @@ class KeyStore:
         if not passphrase:
             raise KeyStoreError("the passphrase must not be empty")
         salt = secrets.token_bytes(SALT_SIZE)
-        kek = derive_kek(passphrase, salt)
+        kek = derive_kek(passphrase, salt, SCRYPT_N, SCRYPT_R, SCRYPT_P)
         data = {
             "format": FORMAT_VERSION,
             "kdf": {"name": "scrypt", "salt": _b64(salt), "n": SCRYPT_N, "r": SCRYPT_R, "p": SCRYPT_P},
@@ -252,7 +252,7 @@ class KeyStore:
         }
         # A new salt gives a new KEK even if the new passphrase equals the old one
         salt = secrets.token_bytes(SALT_SIZE)
-        self._kek = derive_kek(new_passphrase, salt)
+        self._kek = derive_kek(new_passphrase, salt, SCRYPT_N, SCRYPT_R, SCRYPT_P)
         self._data["kdf"] = {"name": "scrypt", "salt": _b64(salt), "n": SCRYPT_N, "r": SCRYPT_R, "p": SCRYPT_P}
         self._data["check"] = _b64(block_cipher.encrypt(self._kek, CHECK_TEXT, _aad("check")))
         for name, versions in plain.items():
