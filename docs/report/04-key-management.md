@@ -35,7 +35,7 @@ This answers the specification's question: how does the key management module se
 
 **Algorithm choice.** We use scrypt, not Argon2id, because it ships with Python's standard library (requirement N1 lists PyCryptodome, `cryptography` and the standard library), and it is the OWASP choice when Argon2id is not available [5]. We use it instead of PBKDF2 because it is memory-hard [3]. Secrets are encrypted with AES-256-GCM from the block cipher module, which gives the confidentiality and integrity that SP 800-57 asks for [1].
 
-**Storage.** One JSON file holds all keys of one user. When the store is created, a 16-byte (128-bit) salt is drawn from the OS random generator, as SP 800-132 Section 5.1 requires [2]. scrypt (N=2^15, r=8, p=1) turns the passphrase and salt into a 256-bit key encryption key (KEK). The KEK never touches the disk. This is Option 2a of SP 800-132: the password-derived key protects randomly generated keys with authenticated encryption [2]. The file holds the salt, the scrypt parameters and a format version in plain text, so the store can still be opened if the defaults change later. It also holds a fixed text encrypted under the KEK. A wrong passphrase gives a different KEK, the GCM tag check of this value fails, and `open` reports a wrong passphrase even when the store has no keys.
+**Storage.** One JSON file holds all keys of one user. When the store is created, a 16-byte (128-bit) salt is drawn from the OS random generator, as SP 800-132 Section 5.1 requires [2]. scrypt (N=2^17, r=8, p=1) turns the passphrase and salt into a 256-bit key encryption key (KEK). The KEK never touches the disk. This is Option 2a of SP 800-132: the password-derived key protects randomly generated keys with authenticated encryption [2]. The file holds the salt, the scrypt parameters and a format version in plain text, so the store can still be opened if the defaults change later. It also holds a fixed text encrypted under the KEK. A wrong passphrase gives a different KEK, the GCM tag check of this value fails, and `open` reports a wrong passphrase even when the store has no keys.
 
 **Binding keys to their metadata.** Each secret is encrypted with AAD (additional authenticated data) made of the label `secret`, the key name, its kind (`aes` or `rsa`), the version number and the public part. Each field is written as a 4-byte length followed by its bytes, so two different combinations can never produce the same AAD. Without the length, the names "ab" + "c" and "a" + "bc" would both give "abc". The AAD is not stored; it is rebuilt from the file on every read. If an attacker swaps two entries, changes an RSA key to `aes`, renumbers versions or replaces the public key, the rebuilt AAD differs and GCM rejects the entry. This keeps the association between a key and its metadata intact, as SP 800-57 Section 6.2.2.4 requires [1].
 
@@ -48,34 +48,36 @@ This answers the specification's question: how does the key management module se
 1. *Creation*: `generate_aes` takes 32 bytes from the OS random generator through the block cipher module. RSA key pairs come from the public key module and are added with `add`. An AES key of the wrong length is refused.
 2. *Active use*: `get` decrypts the newest version on request; `info` shows name, kind, version and creation time without decrypting anything.
 3. *Rotation*: `rotate` adds a new random version, which becomes the active key. Older versions are kept and can be read with `get(name, version)`. This matches the deactivated state of SP 800-57: no longer used for new encryption, but still able to decrypt old data [1]. RSA keys cannot be rotated here, because a new RSA key needs a new certificate from the authentication module.
-4. *Distribution*: `export_key` seals the newest version of an AES key for a recipient with `public_key.seal`. A fresh AES key encrypts the data, and RSA-OAEP with the recipient's 3072-bit key encrypts that AES key. SP 800-57 rates RSA-3072 at 128-bit security [1, Table 2]. The recipient's `import_key` opens it with their private key and stores it under their own KEK. A wrong private key or a changed message raises `KeyStoreError`. RSA private keys cannot be exported. The sender must have the right public key, which the suite checks with certificates and fingerprints.
+4. *Distribution*: `export_key` seals the newest version of an AES key for a recipient with `public_key.seal`. A fresh AES key encrypts the data, and RSA-OAEP with the recipient's 3072-bit key encrypts that AES key. SP 800-57 rates RSA-3072 at 128-bit security [1, Table 2]. The recipient's `import_key` opens it with their private key and stores it under their own KEK. A wrong private key or a changed message raises `KeyStoreError`. RSA private keys cannot be exported. The sender must have the right public key, which the suite checks with certificates and fingerprints. In the window's Keys tab, or with the `share-key` and `receive-key` commands, the sealed key travels as a signed message, so the recipient also knows who sent it.
 5. *Passphrase change*: `change_passphrase` decrypts every version of every key, picks a new salt, derives a new KEK and encrypts everything again. SP 800-132 requires this re-protection whenever the password changes [2, Section 5.4]. Everything is decrypted before anything is written, so a damaged entry stops the change, and the result is saved in one atomic write.
 6. *Destruction*: `delete` removes the key and all its versions from the file.
 
-**Parameters.** N=2^15 with r=8 uses 32 MiB per guess. Section 4.4 shows it takes about 0.2 s on our test computer. The store is opened once per login or server start, so this delay is acceptable for users, which is the rule of SP 800-132 Section 5.2 [2].
+**Parameters.** We use N=2^17, r=8 and p=1, the OWASP minimum for scrypt [5]. Each guess needs 128 MiB. Section 4.4 shows it takes about 0.8 s on our test computer. The store is opened once per login or server start, so this delay is acceptable for users, which is the rule of SP 800-132 Section 5.2 [2].
 
 ## 4.4 Results
 
-All results come from one computer: 12th Gen Intel Core i7-12650H, Windows 11, Python 3.12.10 (CPython), OpenSSL 3.0.16. Command: `python scripts/bench_keystore.py`. Each value is the median of five runs.
+The first table was measured on a 12th Gen Intel Core i7-12650H with Windows 11, Python 3.12.10 and OpenSSL 3.0.16. Command: `python scripts/bench_keystore.py`. Each value is the median of five runs.
 
 **Table 4.1: Time of one scrypt key derivation (r=8, p=1)**
 
 | N | Memory | Time |
 |---|---|---|
 | 2^14 | 16 MiB | 93.2 ms |
-| 2^15 (our choice) | 32 MiB | 196.5 ms |
+| 2^15 | 32 MiB | 196.5 ms |
 | 2^16 | 64 MiB | 419.7 ms |
-| 2^17 | 128 MiB | 826.8 ms |
+| 2^17 (our choice) | 128 MiB | 826.8 ms |
 
 Each doubling of N roughly doubles the time and the memory, as expected from 128·r·N.
 
-**Table 4.2: Time to open a store (N=2^15)**
+The second table was measured after the final choice of N, on a Linux virtual machine with an Intel Xeon at 2.10 GHz and Python 3.13.18. One scrypt derivation with N=2^17 takes 352 ms there.
+
+**Table 4.2: Time to open a store (N=2^17)**
 
 | Keys | File size | Open | Open and read every key |
 |---|---|---|---|
-| 1 | 0.5 KiB | 207.7 ms | 211.0 ms |
-| 10 | 3.1 KiB | 203.0 ms | 192.4 ms |
-| 100 | 29.4 KiB | 210.7 ms | 219.5 ms |
+| 1 | 0.5 KiB | 378.6 ms | 356.1 ms |
+| 10 | 3.0 KiB | 360.1 ms | 363.1 ms |
+| 100 | 28.3 KiB | 363.4 ms | 378.9 ms |
 
 Opening takes the same time with 1 or 100 keys, because scrypt runs once per open and AES-GCM decryption of a 32-byte key is tiny next to it. The differences between rows are smaller than the noise between runs.
 
@@ -90,7 +92,7 @@ Opening takes the same time with 1 or 100 keys, because scrypt runs once per ope
 - when the final `os.replace` fails, the old file still opens and no temporary file is left behind;
 - the AAD encoding gives different bytes for ("ab", "c") and ("a", "bc").
 
-With the merged block cipher and public key modules, all 33 key store tests pass and none are skipped (`33 passed in 11.15s`).
+With the merged block cipher and public key modules, all 33 key store tests pass and none are skipped.
 
 ## 4.5 Conclusion
 
@@ -98,7 +100,7 @@ The tests show that the key store keeps secrets out of the file, detects every t
 
 The limits are:
 
-- **scrypt cost.** N=2^15, r=8, p=1 is below the OWASP minimum (N=2^17, or N=2^15 with p=3) [5]. On our computer N=2^17 costs 0.83 s instead of 0.2 s. A stolen store file can be attacked offline, so a weak passphrase remains the weakest point. Because the parameters are saved in each file, they can be raised later without breaking old stores.
+- **A weak passphrase stays weak.** A stolen store file can be attacked offline. scrypt makes each guess cost 128 MiB and about 0.8 s on our test computer, but it cannot save a passphrase that is easy to guess. The parameters are saved in each file, so they can be raised later without breaking old stores.
 - **Deletion is not erasure.** `delete` and `change_passphrase` remove data from the current file only. Copies may remain in backups or in old disk blocks, especially on SSDs, and an old copy of the file still opens with the old passphrase. Python also cannot reliably wipe keys from memory.
 - **Metadata is visible.** Key names, kinds, version numbers and creation times are stored in plain text (allowed by S8). Creation times are not covered by the AAD, so they could be changed without detection.
 - **One writer at a time.** Two programs that change the same store at once can lose one of the changes.
