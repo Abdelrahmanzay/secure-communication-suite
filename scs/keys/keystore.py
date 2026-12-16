@@ -30,7 +30,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from scs.crypto import block_cipher
+from scs.crypto import block_cipher, public_key
 from scs.errors import DecryptionError, KeyStoreError
 
 FORMAT_VERSION = 1
@@ -266,11 +266,24 @@ class KeyStore:
 
     def export_key(self, name: str, recipient_public_pem: bytes) -> bytes:
         """Return an AES key sealed for another user (public_key.seal)."""
-        raise NotImplementedError
+        entry = self._entry(name)
+        if entry["kind"] != "aes":
+            # Private RSA keys never leave the store
+            raise KeyStoreError(f"only AES keys can be exported, {name!r} is {entry['kind']}")
+        try:
+            return public_key.seal(recipient_public_pem, self.get(name))
+        except ValueError:
+            raise KeyStoreError("the recipient's public key is not valid") from None
 
     def import_key(self, name: str, sealed: bytes, private_pem: bytes) -> None:
         """Open a key produced by export_key() and add it under `name`."""
-        raise NotImplementedError
+        if name in self._data["keys"]:
+            raise KeyStoreError(f"a key named {name!r} already exists")
+        try:
+            secret = public_key.open_sealed(private_pem, sealed)
+        except (DecryptionError, ValueError):
+            raise KeyStoreError("cannot open the key: wrong private key or damaged data") from None
+        self.add(name, "aes", secret)
 
     # ----- helpers -----
 
