@@ -22,7 +22,7 @@ The module must store passwords only as salted scrypt hashes (S5), check passwor
 
 There are two: passwords (`scs/auth/passwords.py`) and X.509 certificates (`scs/auth/certificates.py`).
 
-*Passwords.* Each account has a random 16-byte salt, a scrypt hash, a failure counter and a lock time, saved in a JSON file. We use scrypt with N = 2^14 and the r = 8 and p = 1 recommended in RFC 7914 [2]. One guess fills N x 128 x r bytes, which is 16 MB.
+*Passwords.* Each account has a random 16-byte salt, a scrypt hash, a failure counter and a lock time, saved in a JSON file. We use scrypt with N = 2^17, r = 8 and p = 1, which is one of the settings OWASP recommends [1]. One guess fills N x 128 x r bytes, which is 128 MB. Python refuses to use that much by default, so the code raises its limit (`maxmem`) to 256 MB.
 
 *Certificates.* The CA certificate is self-signed and valid for ten years. User and server certificates are signed by the CA with RSA and SHA-256 and are valid for one year. The Common Name holds the name, and the Organizational Unit holds the role, `user` or `server`. The BasicConstraints field says whether a key may sign other certificates [5]. It is true only for the CA.
 
@@ -54,19 +54,20 @@ Computer: Intel Core i5-8210Y at 1.60 GHz, macOS 14.7.1, Python 3.12.2, `cryptog
 
 | Operation | Average (ms) | Std. dev. (ms) |
 |---|---:|---:|
-| One correct login (single run) | 43.536 | |
-| `verify`, existing username | 38.502 | 1.135 |
-| `verify`, unknown username | 38.985 | 2.671 |
-| Issue a certificate (RSA-3072) | 123.085 | 5.780 |
-| Verify a certificate (RSA-3072) | 0.223 | 0.025 |
+| One correct login (single run) | 495.577 | |
+| `verify`, existing username | 486.387 | 73.137 |
+| `verify`, unknown username | 488.913 | 51.866 |
+| Issue a certificate (RSA-3072) | 186.142 | 52.124 |
+| Verify a certificate (RSA-3072) | 0.403 | 0.168 |
 
-The two `verify` averages differ by 0.483 ms, which is less than either standard deviation, so this measurement shows no clear timing difference between existing and unknown usernames. A password check takes about 39 ms, which a user does not notice but which is paid again for every guess. Checking a certificate is about 550 times faster than issuing one. The 0.223 ms does not include the client's signature in a certificate login.
+The two `verify` averages differ by 2.526 ms, which is far less than either standard deviation, so this measurement shows no clear timing difference between existing and unknown usernames. A password check takes about half a second, which is acceptable for a login but is paid again for every guess. Checking a certificate is about 460 times faster than issuing one. The 0.403 ms does not include the client's signature in a certificate login.
 
 ## Conclusion
 
 Passwords are easy to use and are stored so that a stolen database does not reveal them directly. Certificate login sends no secret, and the same code lets a client recognise a fake server. The limits are:
 
-- Our scrypt settings are below current advice. With N = 2^14 OWASP asks for p = 5 [1], five times our work per guess.
+- Every password check needs 128 MB of memory, also for an unknown username, and the server checks one password at a time. Many login attempts at once therefore make other users wait.
+- The value of N is not saved with each account. If it is raised again, existing users can no longer log in with their password.
 - We accept 8-character passwords. NIST asks for 15 when the password is the only factor, and for a check against a list of common passwords [3].
 - The lock still allows 7200 guesses a day, and anyone can lock another user out by typing wrong passwords. Certificate login still works during a lock.
 - Usernames are not fully hidden. Only an existing account can become locked, and registration says when a name is taken.
