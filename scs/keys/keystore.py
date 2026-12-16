@@ -167,27 +167,54 @@ class KeyStore:
 
     def add(self, name: str, kind: str, secret: bytes, public: bytes = b"") -> None:
         """Save a key. kind is 'aes' or 'rsa'. Raise KeyStoreError if the name is taken."""
-        raise NotImplementedError
+        if not isinstance(name, str) or not name:
+            raise KeyStoreError("the key name must be a non-empty string")
+        if kind not in KINDS:
+            raise KeyStoreError(f"unknown key kind {kind!r}, use 'aes' or 'rsa'")
+        if not isinstance(secret, bytes) or not isinstance(public, bytes):
+            raise KeyStoreError("the secret and public part must be bytes")
+        if kind == "aes" and len(secret) != AES_KEY_SIZE:
+            raise KeyStoreError(f"an AES key must be {AES_KEY_SIZE} bytes, not {len(secret)}")
+        if name in self._data["keys"]:
+            raise KeyStoreError(f"a key named {name!r} already exists")
+        self._data["keys"][name] = {"kind": kind, "public": _b64(public), "versions": []}
+        self._add_version(name, 1, secret)
+        self._save()
 
     def generate_aes(self, name: str) -> None:
         """Create a random AES key inside the store."""
-        raise NotImplementedError
+        self.add(name, "aes", block_cipher.generate_key())
 
     def get(self, name: str, version: int | None = None) -> bytes:
         """Return the secret, newest version by default. Raise KeyStoreError if missing."""
-        raise NotImplementedError
+        entry = self._entry(name)
+        if version is None:
+            version = self._newest(entry)
+        for item in entry["versions"]:
+            if item["version"] == version:
+                return self._decrypt_secret(name, entry, item)
+        raise KeyStoreError(f"key {name!r} has no version {version}")
 
     def get_public(self, name: str) -> bytes:
         """Return the public part saved with add()."""
-        raise NotImplementedError
+        entry = self._entry(name)
+        # The public part is inside the AAD of the secret, so decrypting the
+        # newest secret proves nobody replaced the public part in the file.
+        self.get(name)
+        return _unb64(entry["public"])
 
     def names(self) -> list[str]:
         """Return the key names, sorted."""
-        raise NotImplementedError
+        return sorted(self._data["keys"])
 
     def info(self, name: str) -> dict:
         """Return {'name', 'kind', 'version', 'created'} without decrypting the key."""
-        raise NotImplementedError
+        entry = self._entry(name)
+        newest = self._newest(entry)
+        created = next(v["created"] for v in entry["versions"] if v["version"] == newest)
+        # 'created' is the time the current version was made, which is what
+        # matters when deciding whether to rotate.
+        return {"name": name, "kind": entry["kind"], "version": newest, "created": created}
 
     # ----- changing keys -----
 
@@ -201,7 +228,9 @@ class KeyStore:
 
     def delete(self, name: str) -> None:
         """Remove a key and all its versions."""
-        raise NotImplementedError
+        self._entry(name)  # raises KeyStoreError if it does not exist
+        del self._data["keys"][name]
+        self._save()
 
     def change_passphrase(self, new_passphrase: str) -> None:
         """Encrypt every key again under a KEK from the new passphrase and a new salt."""
@@ -216,6 +245,38 @@ class KeyStore:
     def import_key(self, name: str, sealed: bytes, private_pem: bytes) -> None:
         """Open a key produced by export_key() and add it under `name`."""
         raise NotImplementedError
+
+    # ----- helpers -----
+
+    def _entry(self, name: str) -> dict:
+        try:
+            return self._data["keys"][name]
+        except (KeyError, TypeError):
+            raise KeyStoreError(f"no key named {name!r}") from None
+
+    @staticmethod
+    def _newest(entry: dict) -> int:
+        return max(item["version"] for item in entry["versions"])
+
+    def _add_version(self, name: str, version: int, secret: bytes) -> None:
+        entry = self._data["keys"][name]
+        entry["versions"].append(
+            {"version": version, "created": _now(), "secret": self._encrypt_secret(name, entry, version, secret)}
+        )
+
+    def _encrypt_secret(self, name: str, entry: dict, version: int, secret: bytes) -> str:
+        aad = _aad("secret", name, entry["kind"], version, _unb64(entry["public"]))
+        return _b64(block_cipher.encrypt(self._kek, secret, aad))
+
+    def _decrypt_secret(self, name: str, entry: dict, item: dict) -> bytes:
+        # The AAD is rebuilt from what the file says now. If an entry was moved
+        # to another name, or its kind, version or public part was changed,
+        # the AAD differs from the one used at encryption and GCM rejects it.
+        aad = _aad("secret", name, entry["kind"], item["version"], _unb64(entry["public"]))
+        try:
+            return block_cipher.decrypt(self._kek, _unb64(item["secret"]), aad)
+        except (DecryptionError, ValueError):
+            raise KeyStoreError(f"key {name!r} version {item['version']} was modified in the file") from None
 
 
 def _check_structure(data) -> tuple[bytes, int, int, int]:
