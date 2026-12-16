@@ -25,7 +25,7 @@ pip install -r requirements.txt
 python -m pytest
 ```
 
-Tests for a module that is not finished yet are skipped.
+The test for the desktop window is skipped when Python has no Tkinter.
 
 ## Chat
 
@@ -64,6 +64,16 @@ python -m scs hash notes.pdf
 
 After a rotation, open older files with `--key-version 1`.
 
+To share a key with another user:
+
+```
+python -m scs share-key --user alice --home alice_data --ca server_data/ca.pem bob files
+python -m scs inbox --user bob --home bob_data --ca server_data/ca.pem
+python -m scs receive-key --user bob --home bob_data --ca server_data/ca.pem downloads/files.sealedkey files --store bob.keystore
+```
+
+Bob needs a key store first (`python -m scs keys create --store bob.keystore`). The Keys tab of the desktop window does the same.
+
 ## Securing another service
 
 This puts the secure channel in front of a plain web server on port 8000:
@@ -85,6 +95,7 @@ Open http://127.0.0.1:8080 in a browser.
 - [Project plan](docs/project-plan.md)
 - [Requirements](docs/requirements.md)
 - [Design](docs/design.md)
+- [Test results](docs/test-results.txt)
 - [Report sections](docs/report/README.md)
 - [How we work](CONTRIBUTING.md)
 

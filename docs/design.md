@@ -56,6 +56,8 @@ The signature covers every handshake field sent before it. The two directions us
 
 The client signs the header and body with the sender's RSA key, then encrypts the result for the recipient: a random AES key encrypts the data and the recipient's RSA key encrypts the AES key. The header holds sender, recipient, time, message ID and SHA-256 of the body.
 
+An AES key from a key store is shared the same way: it is sealed with the recipient's public key and sent as a file that ends in `.sealedkey`.
+
 On arrival the client checks the signature against the sender's certificate, checks that the message was written for this user, compares the SHA-256, and refuses an ID it has already seen.
 
 ## Accounts

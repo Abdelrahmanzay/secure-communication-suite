@@ -53,6 +53,8 @@ Before step 3 the client checks that the certificate was issued by the CA it tru
 
 The recipient's name is inside the signature, which is the fix that Davis recommends [3]. The receiving client checks the signature, the recipient's name and the hash, and refuses an ID that it has seen before. It also remembers each contact's key fingerprint and refuses a key that changes.
 
+**Sharing a key.** Two users can also share an AES key from their key stores, for example for files that they both work on. The key management module seals the key for the recipient, and it is sent as a signed message like any file.
+
 **The tunnel.** `scs/net/tunnel.py` puts the channel in front of any TCP service. One end runs beside the service, the other on the user's computer. The user's program connects to the local end and the service sees an ordinary connection. Neither has to be changed.
 
 **How are the modules integrated?** Each module has a fixed interface that was agreed on the first day, with 33 contract tests that check it. The table shows where each one is used.
@@ -69,7 +71,7 @@ The recipient's name is inside the signature, which is the fix that Davis recomm
 
 ## Results
 
-**Tests.** The complete suite has 173 automated tests and all of them pass. 46 of them cover this part: 11 for the channel, 17 for the whole system with a running server, 14 for a hostile network, and 4 for the command line. We ran three kinds of tests: unit tests of single functions against published test vectors, contract tests between modules, and integration tests that play the attacker.
+**Tests.** The complete suite has 178 automated tests and all of them pass. 49 of them cover this part: 11 for the channel, 19 for the whole system with a running server, 14 for a hostile network, and 5 for the command line. The tests lower the scrypt cost to save time, and one test checks that the program itself uses the full cost. We ran three kinds of tests: unit tests of single functions against published test vectors, contract tests between modules, and integration tests that play the attacker.
 
 The hostile network tests put a proxy between a client and the live server. The proxy can change, repeat or drop any message. We first let it pass everything on unchanged. Alice could log in and send a message, so the proxy alone breaks nothing.
 
@@ -94,23 +96,23 @@ We also let six clients register and send at the same time. All 30 messages arri
 
 | Operation | Median | Slowest |
 |---|---:|---:|
-| TCP connection only (50 runs) | 0.02 ms | 0.41 ms |
-| TCP connection and handshake (50 runs) | 37.8 ms | 52.9 ms |
-| Password login (10 runs) | 126.4 ms | 165.6 ms |
-| Certificate login (10 runs) | 119.1 ms | 149.5 ms |
-| 100-character message, from send to read (50 runs) | 78.3 ms | 119.9 ms |
-| 5 MB file, from send to read (5 runs) | 244.2 ms | 322.9 ms |
+| TCP connection only (50 runs) | 0.01 ms | 0.45 ms |
+| TCP connection and handshake (50 runs) | 41.6 ms | 63.4 ms |
+| Password login (10 runs) | 716.3 ms | 796.9 ms |
+| Certificate login (10 runs) | 397.0 ms | 527.8 ms |
+| 100-character message, from send to read (50 runs) | 86.3 ms | 142.3 ms |
+| 5 MB file, from send to read (5 runs) | 286.7 ms | 308.1 ms |
 
 | 100 MB download (5 runs) | Median speed |
 |---|---:|
-| Directly from the service | 4148 MB/s |
-| Through the tunnel | 297 MB/s |
+| Directly from the service | 3134 MB/s |
+| Through the tunnel | 268 MB/s |
 
 The handshake sends 1983 bytes in total. The server's first reply accounts for 1851 of them, because it carries the certificate and the signature.
 
-A message takes about twice as long as a handshake. It needs two operations with an RSA private key, one to sign and one to open, where the handshake needs only the server's signature. Both logins include opening the key store, which runs scrypt. Requirement N2 asks for less than one second, and the measured time is well inside it.
+A message takes about twice as long as a handshake. It needs two operations with an RSA private key, one to sign and one to open, where the handshake needs only the server's signature. A login takes longer on purpose. A password login runs scrypt twice, once on the server and once to open the user's key store. A certificate login runs it only for the key store. Requirement N2 asks for less than one second, and the measured time is well inside it.
 
-The tunnel first reached 52 MB/s. Measuring single records explained why. Encrypting 1 KB took 55 µs and 32 KB took 67 µs, so most of the time went into preparing the cipher and not into encrypting. Reading up to 256 KB at a time instead of 32 KB raised the speed to 297 MB/s with no change to security. It is still far below the direct connection. Both ends of the tunnel ran in one Python process here, so they shared one interpreter, and two computers may do better.
+The tunnel first reached 52 MB/s. Measuring single records explained why. Encrypting 1 KB took 55 µs and 32 KB took 67 µs, so most of the time went into preparing the cipher and not into encrypting. Reading up to 256 KB at a time instead of 32 KB raised the speed to 268 MB/s with no change to security. It is still far below the direct connection. Both ends of the tunnel ran in one Python process here, so they shared one interpreter, and two computers may do better.
 
 ## Conclusion
 

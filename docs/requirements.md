@@ -19,7 +19,7 @@ Each user story in the specification maps to one or more requirements.
 |---|---|---|---|
 | F1 | Encrypt and decrypt messages with AES-256 | Encrypt my messages with a block cipher | `test_contract_block_cipher` |
 | F2 | Encrypt files of any size without loading them into memory | Encrypt my messages with a block cipher | `test_contract_block_cipher` |
-| F3 | Share an AES key with another user through their public key | Share keys with public key cryptosystems | `test_contract_public_key`, `test_contract_keystore` |
+| F3 | Share an AES key with another user through their public key | Share keys with public key cryptosystems | `test_contract_keystore`, `test_integration`, `test_cli` |
 | F4 | Agree on new session keys for every connection | Share keys with public key cryptosystems | `test_channel` |
 | F5 | Detect any change to a message or file | Verify integrity with hashing functions | `test_contract_hashing`, `test_integration` |
 | F6 | Store keys encrypted under a passphrase | Manage my keys securely | `test_contract_keystore` |
@@ -28,7 +28,7 @@ Each user story in the specification maps to one or more requirements.
 | F9 | Log in with a certificate | Authenticate myself | `test_contract_auth`, `test_integration` |
 | F10 | Send messages and files through a server that cannot read them | Secure my internet services | `test_integration` |
 | F11 | Protect an existing TCP service without changing it | Secure my internet services | `test_integration` |
-| F12 | Offer a command line and a desktop window | All | `test_cli`, manual test |
+| F12 | Offer a command line and a desktop window | All | `test_cli`, `test_gui` |
 
 ## Security requirements
 
