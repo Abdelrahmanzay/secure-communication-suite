@@ -224,7 +224,15 @@ class KeyStore:
         Old versions stay readable through get(name, version) so old files can
         still be decrypted.
         """
-        raise NotImplementedError
+        entry = self._entry(name)
+        if entry["kind"] != "aes":
+            # An RSA key is tied to a certificate, so a new one needs a new
+            # certificate. That is the authentication module's job.
+            raise KeyStoreError(f"only AES keys can be rotated, {name!r} is {entry['kind']}")
+        version = self._newest(entry) + 1
+        self._add_version(name, version, block_cipher.generate_key())
+        self._save()
+        return version
 
     def delete(self, name: str) -> None:
         """Remove a key and all its versions."""
@@ -234,7 +242,25 @@ class KeyStore:
 
     def change_passphrase(self, new_passphrase: str) -> None:
         """Encrypt every key again under a KEK from the new passphrase and a new salt."""
-        raise NotImplementedError
+        if not new_passphrase:
+            raise KeyStoreError("the passphrase must not be empty")
+        # Decrypt everything first with the old KEK, so a damaged entry stops
+        # the change before anything is written.
+        plain = {
+            name: [(item, self._decrypt_secret(name, entry, item)) for item in entry["versions"]]
+            for name, entry in self._data["keys"].items()
+        }
+        # A new salt gives a new KEK even if the new passphrase equals the old one
+        salt = secrets.token_bytes(SALT_SIZE)
+        self._kek = derive_kek(new_passphrase, salt)
+        self._data["kdf"] = {"name": "scrypt", "salt": _b64(salt), "n": SCRYPT_N, "r": SCRYPT_R, "p": SCRYPT_P}
+        self._data["check"] = _b64(block_cipher.encrypt(self._kek, CHECK_TEXT, _aad("check")))
+        for name, versions in plain.items():
+            entry = self._data["keys"][name]
+            for item, secret in versions:
+                item["secret"] = self._encrypt_secret(name, entry, item["version"], secret)
+        # One write, so a crash leaves either the old file or the new one
+        self._save()
 
     # ----- sharing keys with other users -----
 
