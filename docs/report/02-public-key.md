@@ -39,7 +39,7 @@ I ran `python scripts/bench_public_key.py` on an Intel Core i7-9750H CPU @ 2.60 
 | RSA-4096 | 2188.4130 | 0.4515 | 61.3000 | 61.4710 | 0.4775 | — |
 | X25519 | 0.0495 | — | — | — | — | 0.0744 |
 
-Five of six contract tests and five of six additional tests passed. They covered the exact OAEP size boundary, wrong keys, malformed signatures, stable fingerprints and the published X25519 example [2, Sec. 6.1]. The full suite had 11 passes and 60 skips. The unfinished block cipher caused both public key skips. In a separate run, an in-memory AES-GCM substitute using the specified blob layout allowed all twelve public key tests to pass, including the 100,000-byte round trip and modified wrapped key. Integration with the team's block cipher remains unverified.
+All 6 contract tests and all 6 additional tests pass with the team's block cipher module. They cover the exact OAEP size boundary, wrong keys, malformed signatures, stable fingerprints, a 100,000-byte sealed message, a modified wrapped key and the published X25519 example [2, Sec. 6.1].
 
 ## Conclusion
 
