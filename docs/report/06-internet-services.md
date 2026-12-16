@@ -69,20 +69,26 @@ The recipient's name is inside the signature, which is the fix that Davis recomm
 
 ## Results
 
-**Tests.** The complete suite has 159 automated tests and all of them pass. 32 of them cover this part: 11 for the channel, 17 for the whole system with a running server, and 4 for the command line. We ran three kinds of tests: unit tests of single functions against published test vectors, contract tests between modules, and integration tests that play the attacker.
+**Tests.** The complete suite has 173 automated tests and all of them pass. 46 of them cover this part: 11 for the channel, 17 for the whole system with a running server, 14 for a hostile network, and 4 for the command line. We ran three kinds of tests: unit tests of single functions against published test vectors, contract tests between modules, and integration tests that play the attacker.
+
+The hostile network tests put a proxy between a client and the live server. The proxy can change, repeat or drop any message. As a control we first let it pass everything on unchanged, and the login and a message work normally. The failures in the table are therefore caused by the attacks and not by the proxy.
 
 | Attack | What the test does | Result |
 |---|---|---|
 | Reading traffic | Records every byte sent and searches for the message and password | Neither is found |
+| Changing the handshake or login | The proxy flips one bit in each of the first six messages in turn | Refused every time |
 | Changing a record | Flips one bit | Record refused, connection ends |
 | Replaying or reordering records | Sends a record twice, or leaves one out | Record refused, connection ends |
 | Sending a record back to its author | Returns the client's record to the client | Record refused, connection ends |
+| Sending garbage | Sends random bytes, a web request or a false length | The server keeps working for others |
 | Cutting the connection | Closes the socket without the closing record | Reported as an error |
 | Fake server | Uses a wrong name, a stolen certificate without its key, or a user's certificate | Refused before login |
 | Changing a stored message | Flips one bit in the server's copy | Shown as blocked |
 | Forging the sender | Mallory writes "from alice" and signs with her own key | Shown as blocked |
 | Replaying a stored message | The server delivers the same message twice | Second copy blocked |
 | Replacing a contact's key | Changes the remembered fingerprint | Sending is refused |
+
+We also let six clients register and send at the same time. All 30 messages arrived once, and each sender's messages kept their order.
 
 **Speed.** `python scripts/bench_network.py` ran on a Linux virtual machine with two cores of an Intel Xeon at 2.10 GHz and Python 3.13.18. Client and server were on the same machine, so the times leave out the network.
 
