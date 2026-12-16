@@ -20,6 +20,7 @@ from scs.net.envelope import Message
 from scs.net.server import DEFAULT_PORT, LOGIN_LABEL, REGISTER_LABEL, SERVER_NAME
 
 MAX_FILE = 10 * 1024 * 1024
+KEY_SUFFIX = ".sealedkey"  # file name ending of a shared key
 
 
 class SuiteClient:
@@ -167,6 +168,20 @@ class SuiteClient:
         if path.stat().st_size > MAX_FILE:
             raise SuiteError(f"files are limited to {MAX_FILE // (1024 * 1024)} MB")
         self._send(to, "file", path.read_bytes(), path.name)
+
+    def share_key(self, to: str, store: KeyStore, name: str) -> None:
+        """Send an AES key from a key store to another user.
+
+        The key is sealed with the recipient's public key and travels inside a
+        normal signed message, so the recipient also knows who shared it.
+        """
+        self._send(to, "file", store.export_key(name, self.contact_key(to)), name + KEY_SUFFIX)
+
+    def receive_key(self, path, store: KeyStore, name: str) -> None:
+        """Open a key file made by share_key() and save the key in a key store."""
+        if self._private is None:
+            raise AuthenticationError("log in first")
+        store.import_key(name, Path(path).read_bytes(), self._private)
 
     def _send(self, to: str, kind: str, body: bytes, filename: str = "") -> None:
         if self._private is None:

@@ -2,6 +2,7 @@ import pytest
 
 from conftest import PASSWORD
 from scs.cli import main
+from scs.keys.keystore import KeyStore
 
 
 @pytest.fixture(autouse=True)
@@ -51,3 +52,20 @@ def test_register_send_and_read(server, new_client, tmp_path, capsys):
 def test_errors_are_one_line(all_modules, tmp_path, capsys):
     assert main(["keys", "list", "--store", str(tmp_path / "none")]) == 1
     assert capsys.readouterr().err.startswith("Error: ")
+
+
+def test_share_a_key(server, new_client, tmp_path, capsys):
+    new_client("bob")
+    common = ["--server", "{}:{}".format(*server.address), "--ca", str(server.data / "ca.pem")]
+    alice = [*common, "--user", "alice", "--home", str(tmp_path / "home_alice")]
+    bob = [*common, "--user", "bob", "--home", str(tmp_path / "home_bob")]
+    mine, his = str(tmp_path / "a.keystore"), str(tmp_path / "b.keystore")
+    assert main(["register", *alice]) == 0
+    assert main(["keys", "create", "--store", mine]) == 0
+    assert main(["keys", "create", "--store", his]) == 0
+    assert main(["keys", "new", "project", "--store", mine]) == 0
+    assert main(["share-key", *alice, "bob", "project", "--store", mine]) == 0
+    assert main(["inbox", *bob, "--save-to", str(tmp_path / "in")]) == 0
+    received = str(tmp_path / "in" / "project.sealedkey")
+    assert main(["receive-key", *bob, received, "project", "--store", his]) == 0
+    assert KeyStore.open(his, PASSWORD).get("project") == KeyStore.open(mine, PASSWORD).get("project")

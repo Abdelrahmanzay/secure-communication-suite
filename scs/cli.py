@@ -105,6 +105,20 @@ def inbox(args):
                 print(f"[{when}] {message.sender}: {message.text}")
 
 
+def share_key(args):
+    store = KeyStore.open(args.store, _password("Key store passphrase"))
+    with _logged_in(args) as client:
+        client.share_key(args.to, store, args.name)
+        print(f"Sent the key {args.name} to {args.to}")
+
+
+def receive_key(args):
+    store = KeyStore.open(args.store, _password("Key store passphrase"))
+    with _logged_in(args) as client:
+        client.receive_key(args.path, store, args.name)
+        print(f"Saved the key as {args.name}")
+
+
 def tunnel_server(args):
     store = KeyStore.open(Path(args.data) / "server.keystore", _password("Server passphrase"))
     cert = (Path(args.data) / "server.pem").read_bytes()
@@ -220,6 +234,15 @@ def build_parser() -> argparse.ArgumentParser:
     content.add_argument("--file")
     sub = command("inbox", inbox, "read waiting messages", [connection])
     sub.add_argument("--save-to", default="downloads")
+
+    sub = command("share-key", share_key, "send an AES key from your key store", [connection])
+    sub.add_argument("to")
+    sub.add_argument("name", help="key name in your store")
+    sub.add_argument("--store", default="my.keystore")
+    sub = command("receive-key", receive_key, "save a key that someone shared with you", [connection])
+    sub.add_argument("path", help="the .sealedkey file from your inbox")
+    sub.add_argument("name", help="name for the key in your store")
+    sub.add_argument("--store", default="my.keystore")
 
     sub = command("keys", keys, "manage a key store")
     sub.add_argument("action", choices=["create", "list", "new", "rotate", "delete"])

@@ -6,9 +6,9 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from conftest import PASSWORD
-from scs.crypto import public_key
-from scs.errors import AccountLockedError, AuthenticationError, SuiteError
+from conftest import PASSWORD, REAL_SCRYPT_N
+from scs.crypto import block_cipher, public_key
+from scs.errors import AccountLockedError, AuthenticationError, KeyStoreError, SuiteError
 from scs.keys.keystore import KeyStore
 from scs.net import channel, envelope
 from scs.net.client import SuiteClient
@@ -215,3 +215,30 @@ def test_fingerprints_match_on_both_sides(new_client):
     alice, bob = new_client("alice"), new_client("bob")
     assert alice.fingerprint("bob") == bob.fingerprint("bob")
     assert public_key.fingerprint(alice.contact_key("bob")) == bob.fingerprint("bob")
+
+
+def test_shared_key_opens_the_senders_file(new_client, tmp_path):
+    """Alice encrypts a file, shares the key, and Bob opens the file with it."""
+    alice, bob, mallory = new_client("alice"), new_client("bob"), new_client("mallory")
+    alice_store = KeyStore.create(tmp_path / "alice.keystore", "passphrase a")
+    bob_store = KeyStore.create(tmp_path / "bob.keystore", "passphrase b")
+    alice_store.generate_aes("project")
+    (tmp_path / "plain").write_bytes(b"shared work")
+    block_cipher.encrypt_file(alice_store.get("project"), tmp_path / "plain", tmp_path / "secret")
+
+    alice.share_key("bob", alice_store, "project")
+    (message,) = bob.fetch()
+    assert (message.sender, message.filename) == ("alice", "project.sealedkey")
+    assert alice_store.get("project") not in message.body
+    received = bob.save_file(message, tmp_path / "in")
+    with pytest.raises(KeyStoreError):
+        mallory.receive_key(received, bob_store, "stolen")
+    bob.receive_key(received, bob_store, "from_alice")
+
+    block_cipher.decrypt_file(bob_store.get("from_alice"), tmp_path / "secret", tmp_path / "opened")
+    assert (tmp_path / "opened").read_bytes() == b"shared work"
+
+
+def test_real_scrypt_cost():
+    """The other tests run with a lower cost. The program must use the OWASP minimum."""
+    assert min(REAL_SCRYPT_N.values()) >= 2**17
