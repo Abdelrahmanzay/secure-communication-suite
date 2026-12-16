@@ -114,4 +114,4 @@ Limits:
 
 [6] PyCryptodome, "Modern modes of operation for symmetric block ciphers," PyCryptodome documentation. [Online]. Available: https://www.pycryptodome.org/src/cipher/modern
 
-[7] D. A. McGrew and J. Viega, "The Galois/Counter Mode of Operation (GCM)," submission to NIST, 2004. [Online]. Available: https://csrc.nist.rip/groups/ST/toolkit/BCM/documents/proposedmodes/gcm/gcm-spec.pdf
+[7] D. A. McGrew and J. Viega, "The Galois/Counter Mode of Operation (GCM)," submission to NIST, 2004. [Online]. Available: https://csrc.nist.gov/projects/block-cipher-techniques/bcm/modes-development
