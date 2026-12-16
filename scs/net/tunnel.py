@@ -15,10 +15,14 @@ from scs.net.channel import client_handshake, server_handshake
 
 log = logging.getLogger("scs.tunnel")
 
+# Every record has a fixed cost (nonce, tag, cipher setup), so large reads are
+# much faster. recv() still returns at once with whatever has arrived.
+READ_SIZE = 256 * 1024
+
 
 def _to_channel(plain, channel) -> None:
     try:
-        while data := plain.recv(32768):
+        while data := plain.recv(READ_SIZE):
             channel.send(data)
         channel.finish_sending()
     except (OSError, SuiteError):
