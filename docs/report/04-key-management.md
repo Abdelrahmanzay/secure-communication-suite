@@ -56,30 +56,28 @@ This answers the specification's question: how does the key management module se
 
 ## 4.4 Results
 
-The first table was measured on a 12th Gen Intel Core i7-12650H with Windows 11, Python 3.12.10 and OpenSSL 3.0.16. Command: `python scripts/bench_keystore.py`. Each value is the median of five runs.
+All results come from one computer: 12th Gen Intel Core i7-12650H, Windows 11, Python 3.12.10 (CPython), OpenSSL 3.0.16. Both tables come from one run of `python scripts/bench_keystore.py`. Each value is the median of five runs.
 
 **Table 4.1: Time of one scrypt key derivation (r=8, p=1)**
 
 | N | Memory | Time |
 |---|---|---|
-| 2^14 | 16 MiB | 93.2 ms |
-| 2^15 | 32 MiB | 196.5 ms |
-| 2^16 | 64 MiB | 419.7 ms |
-| 2^17 (our choice) | 128 MiB | 826.8 ms |
+| 2^14 | 16 MiB | 106.8 ms |
+| 2^15 | 32 MiB | 201.9 ms |
+| 2^16 | 64 MiB | 409.6 ms |
+| 2^17 (our choice) | 128 MiB | 790.9 ms |
 
 Each doubling of N roughly doubles the time and the memory, as expected from 128·r·N.
-
-The second table was measured after the final choice of N, on a Linux virtual machine with an Intel Xeon at 2.10 GHz and Python 3.13.18. One scrypt derivation with N=2^17 takes 352 ms there.
 
 **Table 4.2: Time to open a store (N=2^17)**
 
 | Keys | File size | Open | Open and read every key |
 |---|---|---|---|
-| 1 | 0.5 KiB | 378.6 ms | 356.1 ms |
-| 10 | 3.0 KiB | 360.1 ms | 363.1 ms |
-| 100 | 28.3 KiB | 363.4 ms | 378.9 ms |
+| 1 | 0.5 KiB | 793.5 ms | 770.6 ms |
+| 10 | 3.1 KiB | 767.7 ms | 795.9 ms |
+| 100 | 29.4 KiB | 791.2 ms | 864.3 ms |
 
-Opening takes the same time with 1 or 100 keys, because scrypt runs once per open and AES-GCM decryption of a 32-byte key is tiny next to it. The differences between rows are smaller than the noise between runs.
+Opening takes the same time with 1 or 100 keys, because scrypt runs once per open and AES-GCM decryption of a 32-byte key is tiny next to it. Opening costs about the same as one scrypt derivation in Table 4.1. The differences between rows are smaller than the noise between runs.
 
 **Tests.** `tests/test_contract_keystore.py` (8 tests) checks the interface that the other modules use. `tests/test_keystore.py` (25 tests) adds attacks on the file and other edge cases:
 
@@ -92,7 +90,7 @@ Opening takes the same time with 1 or 100 keys, because scrypt runs once per ope
 - when the final `os.replace` fails, the old file still opens and no temporary file is left behind;
 - the AAD encoding gives different bytes for ("ab", "c") and ("a", "bc").
 
-With the merged block cipher and public key modules, all 33 key store tests pass and none are skipped.
+To keep the test suite fast, the tests lower N to 2^14; `test_real_scrypt_cost` in `tests/test_integration.py` checks that the program itself uses at least N=2^17. All 33 key store tests pass and none are skipped (`33 passed in 7.07s`).
 
 ## 4.5 Conclusion
 
@@ -101,6 +99,8 @@ The tests show that the key store keeps secrets out of the file, detects every t
 The limits are:
 
 - **A weak passphrase stays weak.** A stolen store file can be attacked offline. scrypt makes each guess cost 128 MiB and about 0.8 s on our test computer, but it cannot save a passphrase that is easy to guess. The parameters are saved in each file, so they can be raised later without breaking old stores.
+- **Older stores keep their old cost.** `open` uses the parameters saved in the file, so a store created with N=2^15 still opens with N=2^15. It moves to N=2^17 only when its passphrase is changed, because `change_passphrase` writes the current parameters.
+- **Slower unlocking.** Each open now takes about 0.8 s instead of 0.2 s, and needs 128 MiB of memory for that moment.
 - **Deletion is not erasure.** `delete` and `change_passphrase` remove data from the current file only. Copies may remain in backups or in old disk blocks, especially on SSDs, and an old copy of the file still opens with the old passphrase. Python also cannot reliably wipe keys from memory.
 - **Metadata is visible.** Key names, kinds, version numbers and creation times are stored in plain text (allowed by S8). Creation times are not covered by the AAD, so they could be changed without detection.
 - **One writer at a time.** Two programs that change the same store at once can lose one of the changes.
